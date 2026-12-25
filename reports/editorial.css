@@ -57,3 +57,50 @@ details summary:hover {color:var(--accent)}
 
 .chart .plotly-graph-div {max-width:100%}
 .chart {min-width:0;overflow-x:clip}
+
+/* The type carries the hierarchy. Only the supporting sources have a rule. */
+.overview {margin:1.2rem 0; color:#41464b; font-variant-numeric:tabular-nums}
+.metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem 6%;padding:.25rem 0 2rem}
+.metrics strong {display:block;color:#ad5a40;font-size:clamp(2.45rem,4.1vw,3.55rem);line-height:1.14;font-weight:550;letter-spacing:-.045em}
+.overview b {display:block;font-size:1rem;font-weight:600;color:#27292b;line-height:1.4}
+.metrics b {margin:.55rem 0 .18rem}
+.overview span {display:block;font-size:.88rem;line-height:1.5;color:#62696d}
+.feeds {display:grid;gap:1rem;border-top:1px solid #d2d5d8;padding-top:1.35rem}
+.feed {display:grid;grid-template-columns:2.5rem 1fr;align-items:start}
+.feed svg {fill:none;stroke:#697e83;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round;margin-top:.22rem}
+.feed span:first-of-type {color:#41464b;font-weight:500;margin:.12rem 0}
+.overview .sampling {font-size:.8rem;line-height:1.55;color:#63696c;margin:1.1rem 0 0}
+details.sources-more {margin:1.2rem 0 1.7rem}
+.transition {width:100%;max-width:510px;margin:1rem auto 1.5rem;border-collapse:separate;border-spacing:5px;font-size:.86rem;font-variant-numeric:tabular-nums}
+.transition :is(th,td) {text-align:center;border:0;padding:.6rem .35rem;vertical-align:middle;color:#41464b}
+.transition th {font-weight:500}
+.transition th:first-child {text-align:left}
+.transition td {width:37%;background:#f1f3f2}
+.transition b,.transition strong,.transition span {display:block;line-height:1.45}
+.transition b {font-weight:550}
+.transition span {font-size:.76rem;color:#565e63;font-weight:400}
+.transition strong {font-size:1.55rem;font-weight:600;letter-spacing:-.02em}
+.transition .state01 {outline:1.6px solid #ac593e;outline-offset:-1.6px;background:#fdf4ef}
+.transition .state10 {background:#e7f0f4}
+.transition .state11 {background:#f1e6df}
+@media(max-width:600px){
+ .metrics {gap:1.6rem 1rem}
+ .metrics strong {font-size:clamp(1.55rem,7.5vw,2.45rem)}
+ .metrics b {font-size:.88rem}
+ .overview span {font-size:.8rem}
+ .transition {font-size:.75rem;border-spacing:3px}
+ .transition :is(td,th) {padding:.54rem .15rem}
+ .transition strong {font-size:1.25rem}
+ .transition span {font-size:.68rem}
+}
+@media(max-width:355px){.metrics {grid-template-columns:1fr}.metrics strong{font-size:2.2rem}}
+
+.transition .state-label {font-weight:550;color:#363b40;font-size:.89rem}
+.transition.table > :not(caption) > * > * {box-shadow:none}
+.transition tbody td:first-child {width:28%;background:white}
+.transition thead th:first-child {text-align:center;width:28%}
+@media(max-width:600px){
+ .transition .state-label{font-size:.78rem}
+ .transition.table > :not(caption) > * > * {padding:.55rem .12rem}
+}
+@media(max-width:360px){.transition .state-label,.transition span {font-size:.68rem}}

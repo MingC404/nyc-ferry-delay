@@ -5,9 +5,16 @@ from IPython.display import HTML, display
 import pandas as pd
 import plotly.graph_objects as go
 
-RUST, BLUE, SAND, SAGE = "#B65C40", "#527F9C", "#D5AE78", "#859B91"
-INK, GRAY, GRID = "#333333", "#727676", "#e7e8e6"
-RAMP = ["#faf7f1", "#efd9bb", "#dfaa7b", "#bd6848", "#853b30"]
+RUST, BLUE, SAND, SAGE = "#C68C72", "#91B4C5", "#E2C78F", "#B1C4B5"
+BRICK, STEEL, OCHRE = "#A55136", "#366F87", "#99702F"
+HALO = 1.8
+# Optional Matplotlib style for notebooks that use the same graphics system.
+MPL_STYLE = {"lines.linewidth":1.7, "lines.marker":"o", "lines.markersize":6,
+             "lines.markeredgewidth":HALO, "lines.markeredgecolor":"white",
+             "lines.markerfacecolor":"auto", "axes.facecolor":"white",
+             "axes.edgecolor":"#D2D5D8", "text.color":"#41464B"}
+INK, GRAY, GRID = "#41464B", "#73787D", "#eceeed"
+RAMP = ["#f8f6f0", "#efdfc2", "#dfb999", "#c68c72", "#964b37"]
 _loaded = False
 
 
@@ -29,6 +36,12 @@ def draw(fig, title, caption, height=320, width=800, top=14, choices=None):
         hoverlabel=dict(bgcolor="white",font_size=13),separators=".,",
         legend=dict(orientation="h",x=0,y=-.22,font_size=12),
         hovermode="closest",dragmode=False)
+    for trace in fig.data:
+        if trace.type == "scatter" and "lines" in (trace.mode or ""):
+            trace.line.width = 1.8
+            if "markers" in trace.mode:
+                trace.marker.update(size=8, color=trace.line.color,
+                                    line=dict(color="white",width=HALO))
     for axis in [fig.update_xaxes,fig.update_yaxes]:
         axis(automargin=True,gridcolor=GRID,zerolinecolor="#9b9f9e",
              fixedrange=True,tickfont_color="#515454",title_font_size=12)
@@ -69,7 +82,7 @@ def heat(frame, row, value, ceiling, unit, minimum):
     return go.Heatmap(x=z.columns.tolist(), y=z.index.tolist(), z=z.values.tolist(),
         customdata=matrix("n").values.tolist(), hoverongaps=False,
         xgap=1,ygap=1,zmin=0,zmax=ceiling,colorscale=RAMP,
-        colorbar=dict(orientation="h",thickness=9,len=.68,x=.5,y=-.17,
+        colorbar=dict(orientation="h",thickness=9,len=.68,x=.5,y=-.21,
                       yanchor="top",ticksuffix=unit,nticks=5,outlinewidth=0),
         hovertemplate="%{y} · %{x}:00<br>%{z:.2f}"+unit+
                       "<br>%{customdata:,} departures<extra></extra>")
@@ -96,3 +109,66 @@ def split_plot(frame, x, title, caption):
     if x=="hr":
         fig.update_xaxes(tick0=6,dtick=2)
     draw(fig,title,caption,325)
+
+
+def overview_grid(trips, visits, sources, files, period):
+    """Size figures use raw counts. Adjacent-event denominators appear in the analysis."""
+    def floor_label(n):
+        return f"{int(n)//10000*10000:,}+"
+
+    months = pd.period_range(period.first_time, period.last_time, freq="M")
+    metrics = [
+        (floor_label(trips), "Ferry Trips", "Raw trip records across all routes."),
+        (floor_label(visits), "Stop Visits", "Recorded calls from origin to terminal."),
+        (floor_label(sources.loc["Ridership","records"]), "Ridership Records", "Passenger activity by trip and stop."),
+        (f"{len(months)} months", "Operational Coverage",
+         f"{months[0].strftime('%B %Y')} through {months[-1].strftime('%B %Y')}.")
+    ]
+    cells = "".join(f'<div><strong>{number}</strong><b>{label}</b><span>{note}</span></div>'
+                    for number,label,note in metrics)
+    icons = [
+        "M3 14l9-4 9 4-3 5H6z M6 12V6h12v6 M10 6V3h4v3 M3 22q3-2 6 0 3-2 6 0 3-2 6 0",
+        "M12 22S4 14 4 9a8 8 0 1 1 16 0c0 5-8 13-8 13Z M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+        "M6 16a5 5 0 0 1 0-10 7 7 0 0 1 13 3 3.5 3.5 0 0 1 0 7H6 M6 20h9 M17 20h3"
+    ]
+    rows = []
+    for i,(key,title) in enumerate([("AIS","AIS Maritime Traffic"),("Swiftly","Swiftly GPS Telemetry"),
+                                    ("Environment","Environmental Data")]):
+        group = sources[sources.group==key]
+        start = pd.Timestamp(group.first_time.min()).strftime("%b %Y")
+        end = pd.Timestamp(group.last_time.max()).strftime("%b %Y")
+        volume = group.bytes_total.sum()
+        size = f"{volume/1e9:.2f} GB" if volume>=1e9 else f"{volume/1e6:.1f} MB"
+        if key=="Environment":
+            detail = "Weather, tides, water levels and currents. Series overlap in time."
+        else:
+            gaps = files.loc[files.source==key,"sample_median_s"]
+            assert gaps.count()==group.files.sum()
+            label = "maritime IDs (MMSI)" if key=="AIS" else "vehicle IDs"
+            detail = (f"{int(group.unique_ids.iloc[0]):,} {label} · "
+                      f"{gaps.min():g}–{gaps.max():g} s between reports¹")
+        rows.append(f'<div class="feed"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">'
+                    f'<path d="{icons[i]}"/></svg><div><b>{title}</b>'
+                    f'<span>{int(group.records.sum()):,} records · {int(group.files.sum())} files · {size} · {start} – {end}</span>'
+                    f'<span>{detail}</span></div></div>')
+    display(HTML(f'<section class="overview"><div class="metrics">{cells}</div>'
+                 f'<div class="feeds">{"".join(rows)}</div>'
+                 '<p class="sampling">¹ Range of monthly median gaps within the same identifier, sampled from the first '
+                 '100,000 rows per file. Sampling varies. Raw tracks were profiled only. The analysis uses existing '
+                 'hourly traffic summaries.</p></section>'))
+
+
+def matrix(counts):
+    """Each row has its own risk set. Keep exact counts visible without hover."""
+    labels = [["Stability","Initiation"],["Recovery","Persistence"]]
+    rows = []
+    for i,values in enumerate(counts):
+        cells = []
+        for j,n in enumerate(values):
+            cells.append(f'<td class="state{i}{j}"><span class="state-label">{labels[i][j]}</span>'
+                         f'<strong>{n/sum(values):.1%}</strong><span>{n:,} pairs</span></td>')
+        rows.append(f'<tr><th scope="row">{["Normal","Delayed"][i]}<span>n = {sum(values):,}</span></th>'
+                    f'{"".join(cells)}</tr>')
+    display(HTML('<table class="transition" aria-label="Departure transition probabilities by previous state">'
+                 '<thead><tr><th>Previous ↓</th><th scope="col">Next normal</th><th scope="col">Next delayed</th>'
+                 '</tr></thead><tbody>'+''.join(rows)+'</tbody></table>'))

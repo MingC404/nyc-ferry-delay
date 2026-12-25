@@ -1,5 +1,14 @@
 # How the practicum tables were built
 
+## Focused EDA inputs and outputs
+
+Run `python -m src.focused` after the departure summaries. It reads the private panel and F050/051, without opening raw telemetry. The source audit, WAKE validation and per-trip accumulations are local DuckDB tables. Only grouped results are exported to outputs/tables. See [definitions and validation](PHASE1_NOTES.md).
+
+- schedule_source, schedule_dwell, load_validation and er_clocks audit raw clocks, allocations and occupancy.
+- transition_matrix, load_pairs and path_checks reconcile valid adjacent departures and complete paths. er_progress and er_outcomes use the same six-event itinerary.
+- sv_summary and sv_detail contain link totals and stratified descriptive comparisons. rw_coverage and rw_severe separate incomplete observations from complete severe trips.
+- The report takes raw counts from raw_sources and sample intervals from raw_files. The two earlier dwell split plots remain available in code but are withheld from the narrative. Reuse the original technical outputs for validation only.
+
 ## Departure-first report · 2026-12-24
 
 Run `python -m src.departures` on the existing private panel. No external raw files are read. Separate `outputs/tables/dep_*.csv` files preserve the older arrival outputs. The report reads these aggregates, cached source totals, reference file metadata and earlier checks. Plot styles live in `src/graphics.py` and `reports/editorial.css`.

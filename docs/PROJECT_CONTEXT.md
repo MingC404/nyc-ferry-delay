@@ -1,5 +1,11 @@
 # NYC Ferry research handoff
 
+## Current Phase 1 focus
+
+See [focused EDA](PHASE1_NOTES.md) and [report](../reports/phase1_eda.qmd). Reuse existing summaries and `src/focused.py`. The headline grid reports source volume. Departure-delay comparisons use 600,924 observed departures and transition rates use 461,876 adjacent pairs. There are 135,565 complete departure paths. These criteria differ from the 133,475 complete mixed-event paths in the older report.
+
+No independent scheduled dwell allowance could be verified. At Stuyvesant Cove both proximity to the five-minute threshold and large increments merit attention. On RW, most severe complete trips started severe. All three cases are descriptive. Route, stop and time fixed effects are potential future tools. No model, operational recommendation or publication is authorized by this revision.
+
 ## Current report · 2026-12-24
 
 Use the [revised report](../reports/phase1_eda.qmd) and [metric decision log](PHASE1_NOTES.md). Departure schedule delay is provisional pending confirmation. The original client scope emphasizes arrival variance. Treat the older terminal ranking below as a secondary comparison. This revision stops at descriptive EDA.

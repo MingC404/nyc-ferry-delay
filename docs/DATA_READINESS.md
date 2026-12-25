@@ -1,5 +1,9 @@
 # Readiness for delay propagation research
 
+## Focused Phase 1 evidence
+
+Completed per-trip departure accumulation, ER timing comparison, Stuyvesant Cove initiation, grouped occupancy and Rockaway severe-trip summaries. The evidence supports signed departure changes, but separating avoidable dwell and sailing losses still needs independent timetable information. See [limitations](PHASE1_NOTES.md). Establish independent as-of-time inputs before any forecast. Future association work may consider fixed effects. The present analysis makes no causal estimates.
+
 ## Revised report · 2026-12-24
 
 Departure comparisons and adjacent transitions are available from the local panel. Confirm the intended operational OTP event, tolerance and early-departure policy before using this report as an operator scorecard. A prior late departure is an observed state within a trip. It is distinct from the legacy between-trip exposure. See [open issues](PHASE1_NOTES.md). Historical geometry, genuine dwell allowances and assignment verification are still outstanding. No additional phase is authorized.

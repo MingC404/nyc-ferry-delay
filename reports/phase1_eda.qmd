@@ -29,7 +29,7 @@ On the East River route, southbound ferries lost time on seven in ten trips from
 
 From January 2024 through June 2025, **18.6% of observed NYC Ferry departures** ran more than five minutes late. Among consecutive departures where the ferry was already over that threshold, **76.0% stayed late** at the next stop. The challenge is to distinguish time lost on the latest leg from delay that passengers were already experiencing.
 
-# Following a trip
+# Data overview
 
 ```{python}
 import sys
@@ -39,7 +39,7 @@ import plotly.graph_objects as go
 
 root = Path.cwd().parent
 sys.path.insert(0, str(root))
-from src.graphics import RUST, BLUE, SAND, SAGE, INK, GRAY, draw, table, heat, hour_axis, split_plot
+from src.graphics import RUST, BLUE, SAND, SAGE, INK, GRAY, draw, table, heat, hour_axis, overview_grid, matrix, BRICK, STEEL, OCHRE
 
 def read(name):
     return pd.read_csv(root / "outputs/tables" / f"{name}.csv")
@@ -65,6 +65,14 @@ descriptions = {
     "Environment": ("Environment", "Weather, tides, water levels and currents")
 }
 sources["group"] = [s if s in descriptions else "Environment" for s in sources.index]
+overview_grid(sources.loc["Trips","records"], sources.loc["Stops","records"],
+              sources, read("raw_files"), sources.loc["Stops"])
+```
+
+<details class="sources-more">
+<summary>Detailed source table · raw records and reference files</summary>
+
+```{python}
 def size(b):
     return f"{b/1e9:.2f} GB" if b>=1e9 else f"{b/1e6:.1f} MB"
 
@@ -84,7 +92,11 @@ table(pd.DataFrame(overview, columns=["Data Source","Records","Data Size",
                                      "Time Coverage","Description"]), "sources")
 ```
 
-The stop records let us follow 140,418 trips across 753,489 visits, including their origins. Some visits lack an observed time. The environmental count includes overlapping station series. The available GTFS schedule postdates the study, so the analysis follows recorded landing sequences without assuming that current routes match historical service.
+The available GTFS schedule postdates the study. We follow observed stop sequences rather than applying newer geography to historical service.
+
+</details>
+
+From these sources we reconstructed **140,418 trips and 753,489 stop visits**. Of 613,071 scheduled departures before the terminal, 600,924 had a usable departure time.
 
 We measure **departure delay** as actual departure minus scheduled departure. Each origin and intermediate stop with both times contributes one observation, giving longer trips more weight. We exclude terminal departures because their timestamps often precede arrival. When we ask how a trip ended, we compare actual and scheduled **arrival** at the terminal.
 
@@ -93,7 +105,7 @@ dist = read("dep_distribution")
 # Pool only the tails of the display. The signed delays remain in every calculation.
 bins = dist.groupby(dist.bin.clip(-3,20)).n.sum()
 assert bins.sum()==network.n
-fig = go.Figure(go.Bar(x=bins.index,y=100*bins/network.n,width=.78,
+fig = go.Figure(go.Bar(x=bins.index,y=100*bins/network.n,width=.68,
     marker_color=[BLUE if x<0 else RUST if x>0 else GRAY for x in bins.index],
     textposition="none",text=["Below −2" if x==-3 else "20 or more" if x==20 else f"{x} to under {x+1}" for x in bins.index],
     customdata=bins,hovertemplate="%{text} min<br>%{customdata:,} departures · %{y:.2f}%<extra></extra>"))
@@ -110,8 +122,8 @@ The median departure was 2.52 minutes behind schedule. Of the 600,924 observed d
 routes = rates("route").sort_values("rate")
 assert routes.n.sum()==network.n
 fig = go.Figure()
-for col, label, color, width in [("rate",f"Over {low} min",SAND,.53),
-                                 ("severe_rate",f"Over {high} min",RUST,.24)]:
+for col, label, color, width in [("rate",f"Over {low} min",SAND,.46),
+                                 ("severe_rate",f"Over {high} min",BRICK,.19)]:
     fig.add_bar(y=routes.route,x=routes[col],orientation="h",marker_color=color,
                 width=width,name=label,customdata=routes.n,
                 hovertemplate="%{y} · %{x:.2f}%<br>n = %{customdata:,}<extra>"+label+"</extra>")
@@ -119,7 +131,7 @@ fig.update_layout(barmode="overlay")
 fig.update_xaxes(ticksuffix="%",rangemode="tozero")
 fig.update_yaxes(showgrid=False)
 draw(fig,"Share of departures running late by route",
-     "The darker bar is the share exceeding ten minutes, included in the five-minute total. RR has just 173 observed departures.",365)
+     "The darker bar is the share exceeding ten minutes, included in the five-minute total. RR has just 173 observed departures.",330,680)
 ```
 
 East River (ER) and Soundview (SV) are nearly tied. On both, 21.9% of departures ran more than five minutes late. Rockaway (RW) ranks third at that cutoff, but has the highest share over ten minutes, **6.7%**.
@@ -131,7 +143,7 @@ assert hours.loc[hours.rate.idxmax(),"hr"] == 16
 fig = go.Figure(heat(route_hour,"route","rate",60,"%",minimum))
 hour_axis(fig)
 draw(fig,"Departures more than five minutes late by scheduled hour",
-     f"Local hour at each landing. Blank cells have fewer than {minimum} observations. Hover for the rate and sample size.",350)
+     f"Local hour at each landing. Blank cells have fewer than {minimum} observations. Hover for the rate and sample size.",284,590)
 ```
 
 Across the network, the highest late rate came between **4 and 5 pm**, at 27.2% of 41,152 departures. ER had already reached 34.1% an hour earlier. The darkest cell, SV at 10 pm, represents only 88 departures.
@@ -139,7 +151,7 @@ Across the network, the highest late rate came between **4 and 5 pm**, at 27.2% 
 ```{python}
 months = rates("month").sort_values("month")
 fig = go.Figure()
-for col, name, color in [("rate","Over 5 min",RUST),("severe_rate","Over 10 min",SAND)]:
+for col, name, color in [("rate","Over 5 min",BRICK),("severe_rate","Over 10 min",OCHRE)]:
     fig.add_scatter(x=pd.to_datetime(months.month),y=months[col],name=name,
         mode="lines+markers",line_color=color,customdata=months.n,
         hovertemplate="%{x|%b %Y} · %{y:.1f}%<br>n = %{customdata:,}<extra>"+name+"</extra>")
@@ -153,13 +165,13 @@ July and August 2024 both exceeded 26% at the five-minute cutoff. Weekends also 
 ```{python}
 days = rates("calendar").sort_values("rate")
 fig = go.Figure(go.Bar(y=days.day_type.str.title(),x=days.rate,
-    orientation="h",width=.39,marker_color=RUST,texttemplate="%{x:.1f}%",
+    orientation="h",width=.34,marker_color=RUST,texttemplate="%{x:.1f}%",
     textposition="outside",customdata=days.n,
     hovertemplate="%{y} · %{x:.2f}%<br>n = %{customdata:,}<extra></extra>"))
 fig.update_xaxes(range=[0,32],ticksuffix="%",dtick=10)
 fig.update_yaxes(showgrid=False)
 draw(fig,"Departures over five minutes late by day type",
-     "Holidays follow the service calendar and form a separate group.",168,520)
+     "Holidays follow the service calendar and form a separate group.",163,470)
 ```
 
 # How does delay spread?
@@ -179,127 +191,195 @@ for i, ((route,direction),frame) in enumerate(groups):
 hour_axis(fig)
 fig.update_yaxes(range=[5.5,-.5],dtick=1,title="Stop sequence")
 draw(fig,"Mean departure delay by stop sequence and local hour",
-     f"Choose a route and direction. The scale stays fixed from 0 to 9 minutes. Cells require {minimum} departures. RR has no qualifying cells.",385,choices=choices)
+     f"Choose a route and direction. The scale stays fixed from 0 to 9 minutes. Cells require {minimum} departures. RR has no qualifying cells.",290,590,top=6,choices=choices)
 ```
 
 At East 34th Street, the first stop after the southbound ER origin, scheduled departures between 4 and 5 pm averaged **7.44 minutes late**. This view compares groups of departures. To follow the same ferry from one stop to the next, we pair consecutive events within each trip.
 
+A departure is **delayed** when it is more than five minutes late. Normal includes early departures and those exactly five minutes late. Read each row from the previous stop to the next. Both departures must be observed on adjacent stops of the same trip.
+
 ```{python}
 events = read("dep_events_low")
 counts = events.sum(numeric_only=True)
-assert counts.n == counts.at_risk + counts.already_late
-first_leg = events.query("route=='ER' and dir=='SB' and upstream=='Hunters Point South'").iloc[0]
-assert round(first_leg.increases / first_leg.n, 1) == .7
-assert counts.already_late == counts.persists + counts.recovers
-assert round(100*counts.persists/counts.already_late,1)==76.0
-transitions = pd.DataFrame({
-    "Previous departure":["Within 5 min or early","Over 5 min late"],
-    "Pairs":[int(counts.at_risk),int(counts.already_late)],
-    "Next over 5 min":[int(counts.starts),int(counts.persists)]})
-transitions["Share"] = (100*transitions["Next over 5 min"]/transitions.Pairs).map("{:.1f}%".format)
-table(transitions)
+transitions = [[int(counts.at_risk-counts.starts),int(counts.starts)],
+               [int(counts.recovers),int(counts.persists)]]
+audit = read("transition_matrix")
+assert audit.n.tolist() == [n for row in transitions for n in row]
+for row in transitions:
+    assert abs(sum(n/sum(row) for n in row)-1)<1e-9
+matrix(transitions)
 ```
 
-Of 86,268 departures already over five minutes late, 65,587 remained late at the next stop. Another 20,681 returned within the threshold. Of those starting within tolerance, 27,064 crossed it. That makes **persistence more common than a new crossing** among late departures with an observed predecessor. A trip can contribute several transitions. Of the 86,268 pairs that began late, 30,349 fell further behind.
+Of 86,268 pairs that started late, 65,587 stayed late. In 30,349 of those pairs the delay grew. The highlighted cell captures a different problem. A ferry that was within five minutes of schedule left the next landing late.
+
+## Where Do New Delays Begin?
 
 ```{python}
-# Sort by crossing count, then compare rates among departures at risk.
-top = events.nlargest(5,"starts").copy()
-top["Route"] = top.route+" "+top.dir
-top["Rate"] = (100*top.starts/top.at_risk).map("{:.1f}%".format)
-table(top.rename(columns={"upstream":"From","landing_name":"Next departure",
-      "at_risk":"At risk","starts":"Crossings"})[
-      ["Route","From","Next departure","At risk","Crossings","Rate"]])
+# Select by count first. A rate uses only departures still at risk.
+top = events.nlargest(5,"starts").sort_values("starts")
+network_rate = 100*counts.starts/counts.at_risk
+names = {"Wall St/Pier 11":"Wall St","Dumbo/Fulton Ferry":"Dumbo",
+         "East 34th Street":"E 34th","Hunters Point South":"Hunters Pt",
+         "Brooklyn Navy Yard":"Navy Yard","Stuyvesant Cove":"Stuyvesant"}
+labels = (top.route+" "+top.dir+"<br>"+top.upstream.replace(names)+" → "+
+          top.landing_name.replace(names))
+fig = go.Figure(go.Bar(y=labels,x=100*top.starts/top.at_risk,orientation="h",
+    width=.43,marker_color=RUST,texttemplate="%{x:.1f}%",textposition="outside",
+    customdata=top[["starts","at_risk"]].to_numpy(),
+    hovertemplate="%{y}<br>%{customdata[0]:,} initiations / %{customdata[1]:,} at risk<extra></extra>"))
+fig.add_vline(x=network_rate,line_dash="dash",line_color=INK,line_width=1.2)
+fig.update_xaxes(range=[0,32],ticksuffix="%",dtick=10)
+fig.update_yaxes(showgrid=False,tickfont_size=11,ticklabelstandoff=6)
+draw(fig,"Delay initiation on the five links with the most new delays",
+     f"Bars show rates among pairs starting within tolerance. The dashed line is the network rate ({network_rate:.1f}%). Hover for event counts and denominators.",310,650)
 ```
 
-The five links above have the most new crossings. ER northbound from Wall Street to Dumbo recorded 2,561. The northbound SV link to Stuyvesant Cove recorded fewer crossings but a higher rate, 24.1% of eligible pairs. These intervals include the time spent at the destination landing before departure.
+Northbound ER from Wall Street to Dumbo had the most new delays, 2,561 in 13,415 at-risk pairs. Soundview to Stuyvesant Cove had fewer events but the highest rate among these five links. How much of that difference comes from leaving Wall Street close to the threshold?
+
+## How much time do ferries lose and regain?
+
+To trace a consistent path, we follow southbound ER trips from Hunters Point South with all six departures observed. Dumbo is the last departure before the terminal. We first group trips by what happened between those two departures.
 
 ```{python}
-examples = read("dep_examples")
+progress = read("er_progress").sort_values("seq")
+profiles = read("er_outcomes")
+short = {"Hunters Point South":"Hunters Pt","East 34th Street":"E 34th",
+         "Greenpoint":"Greenpt","North Williamsburg":"N Wmsbg",
+         "South Williamsburg":"S Wmsbg","Dumbo/Fulton Ferry":"Dumbo"}
+stops = progress.landing_name.map(short)
+assert stops.notna().all() and progress.n.nunique()==1
+
+def path_line(fig, values, label, color):
+    fig.add_scatter(x=stops,y=values,name=label,mode="lines+markers",line_color=color,
+        customdata=progress.landing_name,
+        hovertemplate="%{customdata}<br>%{y:.2f} min<extra>"+label+"</extra>")
+
 fig = go.Figure()
-for label,color in [("Accumulation",RUST),("New delay",SAND),("Recovery",BLUE)]:
-    g = examples[examples.pattern==label].sort_values("seq")
-    fig.add_scatter(x=g.seq,y=g.delay,name=label,mode="lines+markers",
-        line_color=color,customdata=g.n,
-        hovertemplate="Stop %{x} · %{y:.2f} min<br>%{customdata:,} trips<extra>"+label+"</extra>")
+for outcome, color in [("Late to later",BRICK),("Normal to late",OCHRE),("Late to normal",STEEL)]:
+    group = profiles[profiles.outcome==outcome].sort_values("seq")
+    assert group.landing_name.tolist()==progress.landing_name.tolist()
+    label = outcome.replace(" to "," → ").replace("later","Later").replace("late","Late").replace("normal","Normal")
+    path_line(fig,group.mean_min,f"{label} · {group.n.iloc[0]:,}",color)
 fig.add_hline(y=low,line_dash="dot",line_color=GRAY)
-fig.update_yaxes(rangemode="tozero",ticksuffix=" min")
-fig.update_xaxes(dtick=1,showgrid=False)
-draw(fig,"Three ways southbound ER trips evolve",
-     "Mean delay at six successive departures. The dotted line marks five minutes. The final point is the last departure before the terminal.",330)
+fig.update_yaxes(title="Mean Departure Delay (min)",rangemode="tozero")
+fig.update_xaxes(showgrid=False,tickangle=-32,tickfont_size=11)
+draw(fig,"Departure Delay Profiles by Trip Outcome",
+     "Three selected groups of trips. The first and last departures determine membership. Late → Later ends with more delay than it started with. The dotted line marks five minutes.",405,690)
 ```
 
-Among southbound ER trips with all six departures observed, 2,403 started above five minutes and recovered by the last departure. Their average delay first rose, then fell sharply after Greenpoint. Another 856 crossed from within tolerance to late, while 775 started late and ended further behind. These selected paths illustrate different outcomes.
+The recovery group initially lost more time at East 34th Street. By North Williamsburg its average delay was back within five minutes. These selected outcomes leave out many trips, including those that stayed within tolerance at both ends.
 
-## What changes between departures?
-
-The change in departure delay equals the extra sailing time since the previous departure plus the extra dwell time at the current stop. Each duration is measured against its scheduled counterpart.
+What happens when we include **all 15,840 complete departure paths** on this itinerary? For each trip we add up increases in delay and separately sum the minutes regained. Both totals start at zero. Current delay equals the initial delay plus time added minus time recovered.
 
 ```{python}
-parts = read("dep_split_route").sort_values("route")
-checks = read("dep_checks").iloc[0]
-assert checks.failed==0 and parts.n.sum()==checks.decomposed
-assert (parts.dwell+parts.sail-parts.mean_change).abs().max()<1e-6
-split_plot(parts,"route","Minutes gained and lost between departures",
-           "Means for 460,247 pairs with the intervening arrival recorded. Diamonds show the net change. GI has only one departure per trip.")
+# src/focused.py accumulates positive and negative changes within each trip before averaging.
+check = read("path_checks").iloc[0]
+assert check.failed == check.bad_origins == 0
+assert (progress.initial+progress.added-progress.recovered-progress.current_min).abs().max()<1e-6
+fig = go.Figure()
+for key,label,color in [("current_min","Current departure delay",INK),
+                        ("added","Cumulative added delay",BRICK),
+                        ("recovered","Cumulative recovery",STEEL)]:
+    path_line(fig,progress[key],label,color)
+fig.update_yaxes(title="Mean minutes",rangemode="tozero")
+fig.update_xaxes(showgrid=False,tickangle=-32,tickfont_size=11)
+draw(fig,"Cumulative Delay and Recovery Profile",
+     "Recovery is shown as a positive amount of time regained. Each line averages the same trips at every landing.",405,690)
 ```
 
-The apparent cancellation is partly built into the timetable. At intermediate stops, the scheduled arrival and departure coincide. **Scheduled dwell is zero**, so the entire stop counts as extra dwell, and the sailing interval can appear correspondingly short. Across complete pairs, +4.09 minutes at the landing and −3.96 minutes under way leave a mean net increase of just 0.13 minutes. These figures cannot tell us how much dwell was avoidable.
-
-```{python}
-by_hour = read("dep_split_hour").sort_values("hr")
-split_plot(by_hour,"hr","How the balance changes through the day",
-           "Mean minutes by the scheduled hour of the second departure. The vertical scale matches the route comparison.")
-```
-
-At 4 pm the average increase was only 0.16 minutes per pair, despite the high share of late departures. A high level of delay can coexist with small changes when much of the delay is already present upstream.
+At Dumbo, the average ferry was 3.65 minutes late, down from 4.22 at the origin. That modest net improvement concealed **2.60 minutes added and 3.17 regained** along the way.
 
 # Which mechanisms merit a closer look?
 
-```{python}
-segments = read("dep_split_segment")
-corridor = segments.query("route=='ER' and dir=='SB' and n>=1000").copy()
-order = ["East 34th Street","Greenpoint","North Williamsburg","South Williamsburg","Dumbo/Fulton Ferry"]
-corridor = corridor.set_index("landing_name").loc[order].reset_index()
-fig = go.Figure(go.Bar(y=corridor.landing_name,x=corridor.mean_change,
-    orientation="h",width=.46,customdata=corridor.n,
-    marker_color=[RUST if v>0 else BLUE for v in corridor.mean_change],
-    hovertemplate="%{y} · %{x:+.2f} min<br>n = %{customdata:,}<extra></extra>"))
-fig.update_yaxes(autorange="reversed",showgrid=False,tickfont_size=11)
-fig.update_xaxes(ticksuffix=" min",dtick=.5,range=[-1.3,1.3])
-draw(fig,"Where southbound ER loses and regains time",
-     "Mean change since the preceding departure, starting from Hunters Point South. Each row names the landing where the next departure occurs. Links require 1,000 complete pairs.",260)
-```
+## East 34th Street and North Williamsburg
 
-Southbound ER added 0.84 minutes on average before leaving East 34th Street, then regained 1.15 minutes between the Greenpoint and North Williamsburg departures. Checking the time allowed along this stretch would help distinguish operational bottlenecks from the way the timetable distributes minutes.
+Did the ferry lose time at the landing or on the water? The recorded timetable gives both events the same scheduled minute at every retained intermediate stop.
 
 ```{python}
-factors = read("dep_factors")
-load = factors.query("factor=='load_ratio' and band<1 and n>=500").sort_values("band")
-load = load.assign(share=100*load.late/load.n)
-table(pd.DataFrame({"Previous load": [f"{v:.0%} to <{v+.25:.0%}" for v in load.band],
-                    "Pairs":load.n,"Next departure late":load.share.map("{:.1f}%".format),
-                    "Mean change":load.mean_change.map("{:+.2f} min".format)}))
+schedule = read("schedule_dwell")
+overall = schedule[schedule[["route","dir","landing_name","season"]].isna().all(axis=1)].iloc[0]
+assert overall.zero_dwell == overall.n == 472653
+clocks = read("er_clocks").query("upstream != 'Long Island City'").sort_values("landing_name")
+table(pd.DataFrame({"Landing":clocks.landing_name,"Pairs":clocks.n,
+    "Prior departure":clocks.prior_departure.map("{:+.2f}".format),
+    "Arrival":clocks.arrival.map("{:+.2f}".format),
+    "Departure":clocks.departure.map("{:+.2f}".format),
+    "Dwell":clocks.actual_dwell.map("{:.2f}".format)}))
 ```
 
-Busy ferries also illustrate why it matters to separate delay from its growth. At 75% to under 100% estimated occupancy, 52.3% of the next departures ran more than five minutes late. Yet those ferries gained 0.24 minutes on average. Passenger load, weather and harbor traffic may help explain variation across services. They are contextual factors, and differences in routes and hours could explain the association.
+The first three time columns show mean deviations from schedule in minutes. Dwell is elapsed time. On approaches from Hunters Point South, ferries reached East 34th Street 0.58 minutes early on average and departed 5.07 minutes late. At North Williamsburg, departures averaged 3.97 minutes late, an improvement from 5.13 minutes at Greenpoint.
 
-## What can terminal arrivals tell us?
+With no independent dwell allowance in these records, we can measure how much departure delay changed. We cannot tell how much of a stop was avoidable, or credit faster sailing for recovering that time.
+
+## Stuyvesant Cove
+
+An extra minute matters more to the late rate when a ferry is already near the five-minute threshold. Does that explain the high initiation rate on the first northbound Soundview leg?
 
 ```{python}
-endpoints = read("trip_network").iloc[0]
-residuals = read("links_all").iloc[0]
-arrival_check = read("errors").set_index("test")
-assert arrival_check.loc[["schedule_error","residual_error"],"failed"].sum()==0
-terms = ["inherited","carried","wait_min","land","water"]
-assert abs(residuals[terms].sum()-residuals.residual)<1e-6
-assert round(100*endpoints.late_low/endpoints.terminals,1)==16.8
+sv = read("sv_summary").iloc[0]
+detail = read("sv_detail")
+bands = detail.query("dimension=='start_band' and eligible>=30").sort_values("category")
+fig = go.Figure(go.Bar(x=["0–2","Over 2–4","Over 4–5"],y=100*bands.initiations/bands.eligible,
+    width=.38,marker_color=RUST,texttemplate="%{y:.1f}%",textposition="outside",
+    customdata=bands[["initiations","eligible","mean_change"]].to_numpy(),
+    hovertemplate="%{customdata[0]:,} of %{customdata[1]:,} pairs<br>Mean change %{customdata[2]:+.2f} min<extra></extra>"))
+fig.update_yaxes(ticksuffix="%",range=[0,86],dtick=20)
+fig.update_xaxes(title="Wall Street departure delay (min)",showgrid=False)
+draw(fig,"New delays at Stuyvesant Cove",
+     "Share delayed at the next departure. Each band includes its upper bound. Nine early departures are omitted from the chart only.",255,490)
 ```
 
-At the end of the trip, 16.8% of 137,520 observed **terminal arrivals** were over five minutes late. This counts one arrival per trip against its scheduled arrival time. Comparing that rate with the departure rate would mix different events and denominators.
+Among departures more than four and up to five minutes late at Wall Street, 416 of 583 became delayed at Stuyvesant Cove. Yet **1,305 of the 2,020 new delays** on this link involved increases greater than three minutes. Only 63 involved an increase of a minute or less.
 
-For the arrival comparison, the sailing time is paired with dwell at the **previous** stop. For the departure comparison, the same sailing is paired with dwell at the **current** stop. This distinction matters when assigning a change to a landing.
+Weekend initiation reached 33.2% versus 22.2% on weekdays and 20.8% on holidays. The rate ranged from 19.8% in the evening to 25.9% from 10 am through 2 pm. The busiest boarding period, 3–6 pm, averaged 65.5 boardings per at-risk pair and had a similar 25.2% initiation rate.
 
-The earlier practicum also compared arrivals with historical expectations. That residual uses actual arrival minus a schedule adjusted by historical offsets. Its inherited component records exposure to a previous trip’s delay. Confirming how much actually transferred requires reliable vessel assignments.
+## Passenger load and delay growth
 
-The first priority is to check the scheduled time allocation around East 34th Street and North Williamsburg. The second is to examine why the Stuyvesant Cove link so often crosses the five-minute threshold. For the longest delays, Rockaway deserves separate attention. Each question calls for a different comparison, starting with the time already lost before the ferry reached the landing.
+Across the network, do higher estimated loads coincide with more new delays, or are busy ferries already late?
+
+```{python}
+bands = read("load_pairs").set_index("load_band").loc[["0-25","25-50","50-75","75-100","100","above 100"]]
+loads = bands.iloc[:5]
+labels = ["0–<25%","25–<50%","50–<75%","75–<100%","100%"]
+fig = go.Figure()
+for num,den,label,color in [("next_late","n","Next departure late",SAND),
+                            ("initiations","eligible","Delay initiation",RUST)]:
+    fig.add_bar(x=labels,y=100*loads[num]/loads[den],name=label,marker_color=color,
+        customdata=loads[[num,den]].to_numpy(),
+        hovertemplate="%{y:.1f}% · %{customdata[0]:,} / %{customdata[1]:,}<extra>"+label+"</extra>")
+fig.update_layout(bargap=.36,bargroupgap=.13)
+fig.update_yaxes(ticksuffix="%",rangemode="tozero")
+fig.update_xaxes(showgrid=False,tickfont_size=11)
+draw(fig,"Late departures and new delays by previous load",
+     "The first rate uses all valid pairs. The second uses only pairs starting within five minutes. Load estimates above capacity are shown separately below.",310,610)
+table(pd.DataFrame({"Previous load":labels+["Above 100%"],
+    "Pairs":bands["n"].tolist(),
+    "At risk":bands["eligible"].tolist(),
+    "Mean change (min)":bands["mean_change"].map("{:+.2f}".format).tolist()}))
+```
+
+The 75% to under 100% group was late at the next stop 52.3% of the time. Among pairs starting within tolerance, only 13.4% became late. Across all pairs in that group, departure delay actually fell by 0.24 minutes on average. The load estimate comes from recorded passenger flows and operating capacity. Differences in starting delay, route and hour limit any causal interpretation.
+
+On the approach to Stuyvesant Cove, initiation rose from 22.6% below one-quarter occupancy to 30.8% between one-quarter and one-half. Weather and nearby vessel counts also varied with service periods. The hourly traffic index did not show a consistent increase in initiation across its range.
+
+## Rockaway
+
+Rockaway had the highest proportion of departures over ten minutes late. Was the ferry already severely delayed at the origin?
+
+```{python}
+rw = read("rw_severe").sort_values("severe_start",ascending=False)
+assert (rw.initial+rw.added-rw.recovered-rw.last_departure).abs().max()<1e-6
+rows = {"Trips":rw.n.map("{:,}".format)}
+for key,label in [("initial","Origin departure"),("maximum","Peak departure delay"),
+                  ("last_departure","Sunset Park departure"),("added","Time added"),
+                  ("recovered","Time regained"),("terminal_arrival","Terminal arrival")]:
+    rows[label] = rw[key].map("{:.2f}".format)
+table(pd.DataFrame.from_dict({k:list(v) for k,v in rows.items()},orient="index",
+    columns=["Severe at origin","First severe at Sunset Park"]).rename_axis("Measure").reset_index())
+```
+
+Rockaway has two departures per trip. Among 15,808 trips with both departures observed, 1,225 exceeded ten minutes at least once. **987 of those trips, or 80.6%, were already severely delayed at the origin.** The other 238 added an average of 6.28 minutes before leaving Sunset Park. The table reports mean minutes. Terminal arrival averages use the 948 and 233 observed finishes in the two groups.
+
+An initial delay tells us when the problem was visible. It does not establish whether a previous trip caused it. The next question for Rockaway is what happened before departure, while the Soundview results point to the first leg and the East River results call for a clearer timetable breakdown.
+
+This study uses scheduled departures as its primary clock and scheduled arrivals for arrival comparisons. Historical offsets remain useful for spotting unusual events and testing sensitivity to the benchmark. For future association analysis, route, stop and time fixed effects would account for persistent differences across services. Those comparisons serve a different purpose from redefining the expected time of an event. Any future forecast would need a benchmark built only from data available at the time of prediction.
