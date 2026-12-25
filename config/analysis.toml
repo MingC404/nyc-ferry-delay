@@ -1,0 +1,3 @@
+# Strictly greater than each cutoff is late.
+thresholds = [5, 10]
+minimum_cell = 30

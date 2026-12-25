@@ -1,5 +1,22 @@
 # NYC Ferry research handoff
 
+## Current report · 2026-12-24
+
+Use the [revised report](../reports/phase1_eda.qmd) and [metric decision log](PHASE1_NOTES.md). Departure schedule delay is provisional pending confirmation. The original client scope emphasizes arrival variance. Treat the older terminal ranking below as a secondary comparison. This revision stops at descriptive EDA.
+
+Of 600,924 timed departures, 111,953 exceeded five minutes and 26,977 exceeded ten. ER and SV lead at five minutes. RW leads at ten. ER southbound at East 34th Street, subsequent recovery near North Williamsburg and SV northbound to Stuyvesant Cove merit scrutiny. The departure decomposition closes on 460,247 links. Zero scheduled dwell prevents causal attribution.
+
+## Earlier terminal-focused baseline
+
+**Phase 1 complete · 2026-12-22.** Read the [Phase 1 notes](PHASE1_NOTES.md), [run guide](../README.md) and [report source](../reports/phase1_eda.qmd). The standalone HTML is local. The project stages are data preparation, EDA, associative modeling, predictive modeling and operational decision support. Only the first two have been authorized. Pause here pending the next research decision.
+
+The private panel restores 140,418 origin departures as rows, including missing clocks. Of 137,520 observed finishes, 16.79% exceed five minutes and 4.12% exceed ten. Across 133,475 complete paths, mean positive changes of 4.71 minutes and recovery of −5.21 yield −0.50 net. Both identities pass on 595,357 links. Do not omit wait. Historical exposure correlates with late finishes but its realized contribution is unresolved.
+
+The recommended follow-up is RW afternoon departures through Sunset Park/BAT. Compare ER southbound and check whether zero scheduled dwell and terminal timestamp conventions drive the apparent changes. No historical geometry has been verified. No models, trajectories or publication were authorized.
+
+## Phase 0 archive
+
+
 **Phase 0 complete · 2026-12-15**. The Penn practicum for NYC Ferry / NYCEDC studied service reliability through historical associations, advance delay classification and an app. The new research question is where delays originate, grow, pass between vessel trips and recover. A public research site is a future goal. This phase only inspected existing material and documented it.
 
 ## Resume here

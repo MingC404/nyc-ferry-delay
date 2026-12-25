@@ -1,0 +1,59 @@
+/* Quiet typography keeps color available for the evidence. */
+:root { --ink:#282929; --muted:#606567; --line:#dedfdc; --accent:#92472f; }
+body, h1,h2,h3, .title,.subtitle,.quarto-title-meta, #TOC {
+  font-family:"Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  color:var(--ink);
+}
+body {font-size:17px;line-height:1.72}
+main {min-width:0; padding-bottom:4rem}
+#title-block-header {padding-top:1.6rem; margin-bottom:1.25rem}
+.title {font-size:clamp(2rem,4vw,2.85rem); font-weight:650; line-height:1.12;letter-spacing:-.035em}
+.subtitle {font-size:1.08rem;color:var(--muted);margin-top:.85rem}
+.quarto-title-meta-heading {font-size:.68rem!important; letter-spacing:.11em}
+.quarto-title-meta-contents {font-size:.9rem!important}
+h1:not(.title) {font-size:1.72rem;letter-spacing:-.022em; margin:3rem 0 1.25rem;line-height:1.25}
+h2 {font-size:1.25rem;font-weight:600;letter-spacing:-.012em;border:0;margin-top:2.15rem}
+main p {max-width:72ch; margin:0 0 1.08rem}
+main .lead p {font-size:1.22rem;line-height:1.6;font-weight:400;max-width:62ch}
+a, #TOC a.active {color:var(--accent)!important}
+#TOC .nav-link {color:#616566!important;line-height:1.4;padding-top:.35rem;padding-bottom:.35rem}
+#TOC a.active {border-left-color:var(--accent)!important}
+details.code-fold {margin:.2rem 0 .7rem}
+details summary, #quarto-code-tools-source {font-size:.81rem;color:var(--muted)}
+details summary:hover {color:var(--accent)}
+.cell,.cell-output-display {min-width:0;max-width:100%}
+.cell {margin:1.1rem 0}
+.chart {max-width:100%;margin:0 auto}
+.chart-title {font-weight:600;font-size:1rem;line-height:1.35;margin:.9rem 0 .15rem}
+.chart-note {font-size:.84rem;color:var(--muted);line-height:1.5;margin:.4rem 0 1.6rem}
+.table-wrap {overflow-x:auto;max-width:100%;margin:1rem 0 1.6rem}
+.table-wrap table {border-collapse:collapse;width:100%;font-size:.86rem;line-height:1.45;font-variant-numeric:tabular-nums}
+.table-wrap th,.table-wrap td {border:0;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle;padding:.58rem .6rem;white-space:nowrap}
+.table-wrap th {font-weight:600;border-top:1px solid #777;border-bottom-color:#999}
+.table-wrap th:first-child,.table-wrap td:first-child {text-align:left;padding-left:0}
+.table-wrap .sources :is(td,th):last-child {min-width:165px;white-space:normal;text-align:left}
+@media(max-width:650px){
+ body{font-size:16px} #title-block-header {padding-top:.75rem}
+ h1:not(.title){font-size:1.45rem;margin-top:2.2rem}
+ .table-wrap table {font-size:.8rem}
+ .table-wrap .sources thead{display:none}
+ .table-wrap .sources tr {display:grid;grid-template-columns:1fr auto auto;gap:3px 10px;border-bottom:1px solid var(--line);padding:.52rem 0}
+ .table-wrap .sources td {border:0;text-align:left;padding:0}
+ .sources td:first-child {font-weight:600}
+ .sources td:nth-child(4),.sources td:last-child {grid-column:1/-1;color:var(--muted)}
+ .sources td:nth-child(2):after {content:" rows"}
+ .chart-note{font-size:.8rem}
+}
+.table-wrap .table > :not(caption) > * > * {box-shadow:none;background-color:transparent}
+@media(max-width:650px){
+ .table-wrap .sources td {box-shadow:none!important;background-color:transparent!important}
+ .table-wrap .sources td:nth-child(4) {font-size:.78rem}
+ .table-wrap .sources tr {display:grid}
+}
+
+.picker {display:flex;align-items:center;gap:12px;margin:.65rem 0;color:var(--muted);font-size:.87rem}
+.picker select {color:var(--ink);background:white;border:1px solid #b5b5b5;border-radius:3px;padding:.35rem .65rem;font:inherit;cursor:pointer}
+.picker select:focus {outline:2px solid var(--accent)}
+
+.chart .plotly-graph-div {max-width:100%}
+.chart {min-width:0;overflow-x:clip}

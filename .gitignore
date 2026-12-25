@@ -70,3 +70,9 @@ __pycache__/
 node_modules/
 .DS_Store
 Thumbs.db
+!requirements.txt
+*.quarto_ipynb
+reports/*_files/
+reports/*.html
+.jupyter/
+.ipython/
