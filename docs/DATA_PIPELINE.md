@@ -1,5 +1,9 @@
 # How the practicum tables were built
 
+## Portfolio V1 · current extension
+
+See the [derived catalog, modeling decisions and limitations](MODELS.md) and [standalone report](../public/index.html). V1 reuses the panel and summaries, adds F149/F151 reference geography, chronological backtests and a hypothetical capacity simulator. As-issued inputs remain unverified. Earlier phase boundaries below describe the historical workflow.
+
 ## Focused EDA inputs and outputs
 
 Run `python -m src.focused` after the departure summaries. It reads the private panel and F050/051, without opening raw telemetry. The source audit, WAKE validation and per-trip accumulations are local DuckDB tables. Only grouped results are exported to outputs/tables. See [definitions and validation](PHASE1_NOTES.md).
@@ -107,3 +111,4 @@ These terms overlap with the event being explained. Do not assume an additive id
 M/train_final_rf_model_clean.Rmd 28–182 reads the final export, selects 25 predictors and labels original-clock arrival lateness >10 minutes, coding missing outcomes as no. This differs from the README departure description. The split uses the maximum date minus 30 days inclusive for test, preceding 30 days for validation and earlier dates for training. The script fits a ranger probability forest on training rows. R 3158–3301 and M/model_selection_report.Rmd use family comparisons, RF/XGB probabilities and feature importance to explain RF selection. The app precomputation script under `musa-8010-nycedc/nyc_ferry_app/src/Rcode/` expects `final_rf_model_workflow.rds`, absent here. F167 is a scenario lookup. No exact fitted-run identity was verified.
 
 **Critical discrepancy.** The report calls segment_hourly_vessel_count_all a seven-day lag. The training list selects that field while F133 separately contains segment_hourly_vessel_count_all_lag_7d. They differ on 494,030 rows including null mismatches. Neither the label nor the suffix establishes availability at forecast time. Recover the builder or verify dated provenance before reuse.
+

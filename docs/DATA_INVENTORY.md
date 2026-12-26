@@ -1,5 +1,9 @@
 # Inventory of practicum data
 
+## Portfolio V1 · current extension
+
+See the [derived catalog, modeling decisions and limitations](MODELS.md) and [standalone report](../public/index.html). V1 reuses the panel and summaries, adds F149/F151 reference geography, chronological backtests and a hypothetical capacity simulator. As-issued inputs remain unverified. Earlier phase boundaries below describe the historical workflow.
+
 ## Phase 1 supplement · 2026-12-22
 
 The 36 primary telemetry files now have parsed row counts and observed timestamp bounds in the catalog. Only cadence diagnostics use prefix samples. The shorter pennShare copies were not reprofiled. The 50 selected raw files total 29,367,213,884 bytes. See [Phase 1 notes](PHASE1_NOTES.md) for coverage and [lineage](DATA_PIPELINE.md) for the private derived products.
@@ -52,3 +56,4 @@ P2 supports extensions or validation. P3 supplies provenance, reconstruction inp
 Recursive file discovery excluded the new repository from source data. The registry omits Git and editor internals, rendered pages, package files, shapefile sidecars and non-data documents. No Jupyter notebooks were located. R Markdown, Quarto, R and Python sources were read selectively. No old pipeline was executed.
 
 Parquet types are DuckDB logical types. CSV and GTFS headers are literal with sampled type hints from up to 128 records. A question mark means no usable sample. Preserve identifiers as strings regardless of inferred type. Parsed counts and date extrema use streamed columns. Physical line counts exclude the header and may include embedded newlines. The original monthly telemetry assessment used samples and filenames. See the Phase 1 supplement for the revised coverage. Blank counts are unknown. GeoJSON uses feature lines and first-feature properties, shapefiles use DBF headers, JSON uses prefixes and RDS files were not deserialized. Hashes are selective. Spatial scope is inferred unless directly verified. See [pipeline](DATA_PIPELINE.md) and [readiness](DATA_READINESS.md).
+

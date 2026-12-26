@@ -1,5 +1,9 @@
 # NYC Ferry research handoff
 
+## Portfolio V1 · current extension
+
+See the [derived catalog, modeling decisions and limitations](MODELS.md) and [standalone report](../public/index.html). V1 reuses the panel and summaries, adds F149/F151 reference geography, chronological backtests and a hypothetical capacity simulator. As-issued inputs remain unverified. Earlier phase boundaries below describe the historical workflow.
+
 ## Current Phase 1 focus
 
 See [focused EDA](PHASE1_NOTES.md) and [report](../reports/phase1_eda.qmd). Reuse existing summaries and `src/focused.py`. The headline grid reports source volume. Departure-delay comparisons use 600,924 observed departures and transition rates use 461,876 adjacent pairs. There are 135,565 complete departure paths. These criteria differ from the 133,475 complete mixed-event paths in the older report.
@@ -36,3 +40,4 @@ The recommended follow-up is RW afternoon departures through Sunset Park/BAT. Co
 After authorization, first choose the time reference, missing-event policy and prediction horizon. Reconcile vessel assignments, sequence zero and trip links before attributing inherited delay. Validate historical geography and feature availability before mapping or forecasting. Seek historical feed snapshots, dispatch records and archived forecasts where needed. Confirm data-release rights and disclosure controls before any public output.
 
 No new features, statistical results, fitted models or site were produced. No external data were relocated. The audit requires no approval to close. Reproducing the old model exactly would require the missing lag construction and model artifacts described in the pipeline.
+

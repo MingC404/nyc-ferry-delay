@@ -1,0 +1,559 @@
+---
+title: "NYC Ferry: Understanding Delay Propagation"
+subtitle: "Where ferries lose time and what planners can anticipate two days ahead"
+author: "Ming Cao"
+lang: en
+jupyter: python3
+format:
+  html:
+    theme: cosmo
+    css: [editorial.css, portfolio.css]
+    toc: true
+    toc-depth: 1
+    code-fold: true
+    code-tools: true
+    code-summary: "View Python"
+    embed-resources: true
+    page-layout: article
+    grid:
+      body-width: 780px
+      margin-width: 230px
+execute:
+  daemon: false
+  warning: false
+---
+
+# 01 · Research context & data overview
+
+::: {.lead}
+On the East River route, southbound ferries lost time on seven in ten trips from Hunters Point South to East 34th Street. Two stops later, the pattern reversed. Ferries made up time on 86% of observed legs from Greenpoint to North Williamsburg. What can those changes tell us about where delays take hold?
+:::
+
+From January 2024 through June 2025, **18.6% of observed NYC Ferry departures** ran more than five minutes late. Among consecutive departures where the ferry was already over that threshold, **76.0% stayed late** at the next stop. The challenge is to distinguish time lost on the latest leg from delay that passengers were already experiencing.
+
+A planner choosing a vessel two days earlier faces a different question. Without live timestamps, can the timetable identify trips at risk of serious delay or heavy passenger loads? On spring 2025 trips, a schedule-based model more than doubled average precision for severe delay relative to a constant score. Its highest risk estimates still ran high.
+
+## Data overview
+
+```{python}
+import sys
+from pathlib import Path
+import pandas as pd
+import plotly.graph_objects as go
+
+root = Path.cwd().parent
+sys.path.insert(0, str(root))
+from src.graphics import RUST, BLUE, SAND, SAGE, INK, GRAY, draw, table, heat, hour_axis, overview_grid, matrix, BRICK, STEEL, OCHRE
+
+def read(name):
+    return pd.read_csv(root / "outputs/tables" / f"{name}.csv")
+
+low, high, minimum = map(int, read("parameters").iloc[0])
+def rates(name):
+    data = read("dep_" + name)
+    # Each observed departure has equal weight, irrespective of trip length.
+    return data.assign(rate=100*data.late/data.n, severe_rate=100*data.severe/data.n)
+
+network = rates("network").iloc[0]
+if (low, high) != (5, 10):
+    raise ValueError("Update the five- and ten-minute narrative for the selected cutoffs.")
+assert network.n == 600924 and round(network.rate,1) == 18.6
+
+sources = read("raw_sources").set_index("source")
+descriptions = {
+    "Trips": ("Trip Records", "Service and vessel assignments"),
+    "Stops": ("Stop Records", "Scheduled and actual events"),
+    "Ridership": ("Ridership", "Boardings and alightings"),
+    "AIS": ("AIS", "Harbor vessel positions"),
+    "Swiftly": ("Swiftly GPS", "Ferry position reports"),
+    "Environment": ("Environment", "Weather, tides, water levels and currents")
+}
+sources["group"] = [s if s in descriptions else "Environment" for s in sources.index]
+overview_grid(sources.loc["Trips","records"], sources.loc["Stops","records"],
+              sources, read("raw_files"), sources.loc["Stops"])
+```
+
+<details class="sources-more">
+<summary>Detailed source table · raw records and reference files</summary>
+
+```{python}
+def size(b):
+    return f"{b/1e9:.2f} GB" if b>=1e9 else f"{b/1e6:.1f} MB"
+
+overview = []
+for key, (label, description) in descriptions.items():
+    group = sources[sources.group==key]
+    start = pd.Timestamp(group.first_time.min()).strftime("%b %Y")
+    end = pd.Timestamp(group.last_time.max()).strftime("%b %Y")
+    overview.append([label,f"{group.records.sum():,}",size(group.bytes_total.sum()),
+                     f"{start} – {end}",description])
+# Count one reference feed and three distinct GIS layers, excluding display copies.
+catalog = pd.read_csv(root / "metadata/data_catalog.csv").set_index("file_id")
+ref = catalog.loc[["F136","F150","F152"]+[f"F{i}" for i in range(155,165)]]
+overview.append(["GTFS & GIS",f"{int(ref.rows.sum()):,}",size(ref.size_bytes.sum()),
+                 "2026–27 feed","Schedules and map layers for reference"])
+table(pd.DataFrame(overview, columns=["Data Source","Records","Data Size",
+                                     "Time Coverage","Description"]), "sources")
+```
+
+The available GTFS schedule postdates the study. Observed stop sequences define historical service. The map uses landing coordinates for reference only.
+
+</details>
+
+From these sources we reconstructed **140,418 trips and 753,489 stop visits**. Of 613,071 scheduled departures before the terminal, 600,924 had a usable departure time.
+
+We measure **departure delay** as actual departure minus scheduled departure. Each origin and intermediate stop with both times contributes one observation, giving longer trips more weight. We exclude terminal departures because their timestamps often precede arrival. When we ask how a trip ended, we compare actual and scheduled **arrival** at the terminal.
+
+```{python}
+dist = read("dep_distribution")
+# Pool only the tails of the display. The signed delays remain in every calculation.
+bins = dist.groupby(dist.bin.clip(-3,20)).n.sum()
+assert bins.sum()==network.n
+fig = go.Figure(go.Bar(x=bins.index,y=100*bins/network.n,width=.68,
+    marker_color=[BLUE if x<0 else RUST if x>0 else GRAY for x in bins.index],
+    textposition="none",text=["Below −2" if x==-3 else "20 or more" if x==20 else f"{x} to under {x+1}" for x in bins.index],
+    customdata=bins,hovertemplate="%{text} min<br>%{customdata:,} departures · %{y:.2f}%<extra></extra>"))
+fig.update_yaxes(ticksuffix="%",rangemode="tozero")
+fig.update_xaxes(tickvals=[-3,0,5,10,15,20],ticktext=["<−2","0","5","10","15","20+"],showgrid=False)
+draw(fig,"Departure delay in minutes","Share of 600,924 observed departures in one-minute bins. Negative values are early. The outer bins pool the tails.",265)
+```
+
+The median departure was 2.52 minutes behind schedule. Of the 600,924 observed departures, 111,953 were more than five minutes late and 26,977 exceeded ten minutes. We use those thresholds to compare services. The original project also evaluated arrivals, so these departure rates remain a working research measure.
+
+# 02 · Spatiotemporal delay patterns
+
+```{python}
+routes = rates("route").sort_values("rate")
+assert routes.n.sum()==network.n
+fig = go.Figure()
+for col, label, color, width in [("rate",f"Over {low} min",SAND,.46),
+                                 ("severe_rate",f"Over {high} min",BRICK,.19)]:
+    fig.add_bar(y=routes.route,x=routes[col],orientation="h",marker_color=color,
+                width=width,name=label,customdata=routes.n,
+                hovertemplate="%{y} · %{x:.2f}%<br>n = %{customdata:,}<extra>"+label+"</extra>")
+fig.update_layout(barmode="overlay")
+fig.update_xaxes(ticksuffix="%",rangemode="tozero")
+fig.update_yaxes(showgrid=False)
+draw(fig,"Share of departures running late by route",
+     "The darker bar is the share exceeding ten minutes, included in the five-minute total. RR has just 173 observed departures.",330,680)
+```
+
+East River (ER) and Soundview (SV) are nearly tied. On both, 21.9% of departures ran more than five minutes late. Rockaway (RW) ranks third at that cutoff, but has the highest share over ten minutes, **6.7%**.
+
+```{python}
+hours = rates("hour")
+route_hour = rates("route_hour")
+assert hours.loc[hours.rate.idxmax(),"hr"] == 16
+fig = go.Figure(heat(route_hour,"route","rate",60,"%",minimum))
+hour_axis(fig)
+draw(fig,"Departures more than five minutes late by scheduled hour",
+     f"Local hour at each landing. Blank cells have fewer than {minimum} observations. Hover for the rate and sample size.",284,590)
+```
+
+Across the network, the highest late rate came between **4 and 5 pm**, at 27.2% of 41,152 departures. ER had already reached 34.1% an hour earlier. The darkest cell, SV at 10 pm, represents only 88 departures.
+
+```{python}
+months = rates("month").sort_values("month")
+fig = go.Figure()
+for col, name, color in [("rate","Over 5 min",BRICK),("severe_rate","Over 10 min",OCHRE)]:
+    fig.add_scatter(x=pd.to_datetime(months.month),y=months[col],name=name,
+        mode="lines+markers",line_color=color,customdata=months.n,
+        hovertemplate="%{x|%b %Y} · %{y:.1f}%<br>n = %{customdata:,}<extra>"+name+"</extra>")
+fig.update_yaxes(ticksuffix="%",rangemode="tozero")
+fig.update_xaxes(dtick="M3",tickformat="%b\n%Y",showgrid=False)
+draw(fig,"Monthly share of late departures","Each point represents one service month. Only one full summer falls within the study window.",285)
+```
+
+July and August 2024 both exceeded 26% at the five-minute cutoff. Weekends also stand out across the full study period. The calendar comparison combines routes with different service patterns.
+
+```{python}
+days = rates("calendar").sort_values("rate")
+fig = go.Figure(go.Bar(y=days.day_type.str.title(),x=days.rate,
+    orientation="h",width=.34,marker_color=RUST,texttemplate="%{x:.1f}%",
+    textposition="outside",customdata=days.n,
+    hovertemplate="%{y} · %{x:.2f}%<br>n = %{customdata:,}<extra></extra>"))
+fig.update_xaxes(range=[0,32],ticksuffix="%",dtick=10)
+fig.update_yaxes(showgrid=False)
+draw(fig,"Departures over five minutes late by day type",
+     "Holidays follow the service calendar and form a separate group.",163,470)
+```
+
+## Where the busiest services overlap
+
+East 34th Street recorded 19,348 late departures out of 70,677 **(27.4%)**, the highest share across 25 landings. Nearby North Williamsburg recorded 17.8%. Several services share these piers, so the next comparison follows individual routes and directions.
+
+```{python}
+shore, piers = read("shore"), read("harbor")
+rate = piers.late / piers.n * 100
+fig = go.Figure(go.Scatter(x=shore.lon,y=shore.lat,mode="lines",fill="toself",
+    fillcolor="#e8ece9",line_color="#dce3df",hoverinfo="skip",showlegend=False))
+fig.add_trace(go.Scatter(x=piers.lon,y=piers.lat,mode="markers",showlegend=False,
+    text=piers.landing_name,customdata=piers.n,
+    marker=dict(size=12,line=dict(width=1,color="white"),color=rate,
+        colorscale=[[0,"#6399af"],[0.5,"#e3c990"],[1,"#a44c34"]],cmin=0,cmax=30,
+        colorbar=dict(orientation="h",len=.68,y=-.03,yanchor="top",thickness=9,
+            tickvals=[0,10,20,30],ticksuffix="%",outlinewidth=0)),
+    hovertemplate="%{text}<br>%{marker.color:.1f}% late · %{customdata:,} departures<extra></extra>"))
+for name,dx,dy in [("East 34th Street",-58,-25),("St. George",48,16),("Rockaway",-45,-20)]:
+    point=piers[piers.landing_name==name].iloc[0]
+    fig.add_annotation(x=point.lon,y=point.lat,text=name,ax=dx,ay=dy,
+        arrowwidth=1,arrowhead=0,arrowcolor=GRAY,bgcolor="white")
+fig.update_xaxes(visible=False,range=[-74.105,-73.795],constrain="domain")
+fig.update_yaxes(visible=False,range=[40.565,40.83],scaleanchor="x",scaleratio=1.32)
+draw(fig,"Departures over five minutes late by landing",
+     "Hover or tap for volume and rate. Approximate locations from the practicum GIS layers, matched by name. North is up.",470,560)
+```
+
+# 03 · Understanding delay propagation
+
+A ferry can leave late and still make up time before its next departure. To see where that happens, start with ER southbound. Sequence zero is the origin, and each subsequent row follows the trip one stop further.
+
+```{python}
+cells = rates("sequence")
+groups = [(k,g) for k,g in cells.groupby(["route","dir"]) if g.n.max()>=minimum]
+groups.sort(key=lambda item: item[0]!=("ER","SB"))
+fig, choices = go.Figure(), []
+for i, ((route,direction),frame) in enumerate(groups):
+    trace = heat(frame,"seq","mean_min",9," min",minimum)
+    trace.visible = i==0
+    fig.add_trace(trace)
+    choices.append(f"{route} · {direction}")
+hour_axis(fig)
+fig.update_yaxes(range=[5.5,-.5],dtick=1,title="Stop sequence")
+draw(fig,"Mean departure delay by stop sequence and local hour",
+     f"Choose a route and direction. The scale stays fixed from 0 to 9 minutes. Cells require {minimum} departures. RR has no qualifying cells.",290,590,top=6,choices=choices)
+```
+
+At East 34th Street, the first stop after the southbound ER origin, scheduled departures between 4 and 5 pm averaged **7.44 minutes late**. This view compares groups of departures. To follow the same ferry from one stop to the next, we pair consecutive events within each trip.
+
+A departure is **delayed** when it is more than five minutes late. Normal includes early departures and those exactly five minutes late. Read each row from the previous stop to the next. Both departures must be observed on adjacent stops of the same trip.
+
+```{python}
+events = read("dep_events_low")
+counts = events.sum(numeric_only=True)
+transitions = [[int(counts.at_risk-counts.starts),int(counts.starts)],
+               [int(counts.recovers),int(counts.persists)]]
+audit = read("transition_matrix")
+assert audit.n.tolist() == [n for row in transitions for n in row]
+for row in transitions:
+    assert abs(sum(n/sum(row) for n in row)-1)<1e-9
+matrix(transitions)
+```
+
+Of 86,268 pairs that started late, 65,587 stayed late. In 30,349 of those pairs the delay grew. The highlighted cell captures a different problem. A ferry that was within five minutes of schedule left the next landing late.
+
+## Where Do New Delays Begin?
+
+```{python}
+# Select by count first. A rate uses only departures still at risk.
+top = events.nlargest(5,"starts").sort_values("starts")
+network_rate = 100*counts.starts/counts.at_risk
+names = {"Wall St/Pier 11":"Wall St","Dumbo/Fulton Ferry":"Dumbo",
+         "East 34th Street":"E 34th","Hunters Point South":"Hunters Pt",
+         "Brooklyn Navy Yard":"Navy Yard","Stuyvesant Cove":"Stuyvesant"}
+labels = (top.route+" "+top.dir+"<br>"+top.upstream.replace(names)+" → "+
+          top.landing_name.replace(names))
+fig = go.Figure(go.Bar(y=labels,x=100*top.starts/top.at_risk,orientation="h",
+    width=.43,marker_color=RUST,texttemplate="%{x:.1f}%",textposition="outside",
+    customdata=top[["starts","at_risk"]].to_numpy(),
+    hovertemplate="%{y}<br>%{customdata[0]:,} initiations / %{customdata[1]:,} at risk<extra></extra>"))
+fig.add_vline(x=network_rate,line_dash="dash",line_color=INK,line_width=1.2)
+fig.update_xaxes(range=[0,32],ticksuffix="%",dtick=10)
+fig.update_yaxes(showgrid=False,tickfont_size=11,ticklabelstandoff=6)
+draw(fig,"Delay initiation on the five links with the most new delays",
+     f"Bars show rates among pairs starting within tolerance. The dashed line is the network rate ({network_rate:.1f}%). Hover for event counts and denominators.",310,650)
+```
+
+Northbound ER from Wall Street to Dumbo had the most new delays, 2,561 in 13,415 at-risk pairs. Soundview to Stuyvesant Cove had fewer events but the highest rate among these five links. How much of that difference comes from leaving Wall Street close to the threshold?
+
+## How much time do ferries lose and regain?
+
+To trace a consistent path, we follow southbound ER trips from Hunters Point South with all six departures observed. Dumbo is the last departure before the terminal. We first group trips by what happened between those two departures.
+
+```{python}
+progress = read("er_progress").sort_values("seq")
+profiles = read("er_outcomes")
+short = {"Hunters Point South":"Hunters Pt","East 34th Street":"E 34th",
+         "Greenpoint":"Greenpt","North Williamsburg":"N Wmsbg",
+         "South Williamsburg":"S Wmsbg","Dumbo/Fulton Ferry":"Dumbo"}
+stops = progress.landing_name.map(short)
+assert stops.notna().all() and progress.n.nunique()==1
+
+def path_line(fig, values, label, color):
+    fig.add_scatter(x=stops,y=values,name=label,mode="lines+markers",line_color=color,
+        customdata=progress.landing_name,
+        hovertemplate="%{customdata}<br>%{y:.2f} min<extra>"+label+"</extra>")
+
+fig = go.Figure()
+for outcome, color in [("Late to later",BRICK),("Normal to late",OCHRE),("Late to normal",STEEL)]:
+    group = profiles[profiles.outcome==outcome].sort_values("seq")
+    assert group.landing_name.tolist()==progress.landing_name.tolist()
+    label = outcome.replace(" to "," → ").replace("later","Later").replace("late","Late").replace("normal","Normal")
+    path_line(fig,group.mean_min,f"{label} · {group.n.iloc[0]:,}",color)
+fig.add_hline(y=low,line_dash="dot",line_color=GRAY)
+fig.update_yaxes(title="Mean Departure Delay (min)",rangemode="tozero")
+fig.update_xaxes(showgrid=False,tickangle=-32,tickfont_size=11)
+draw(fig,"Departure Delay Profiles by Trip Outcome",
+     "Three selected groups of trips. The first and last departures determine membership. Late → Later ends with more delay than it started with. The dotted line marks five minutes.",405,690)
+```
+
+The recovery group initially lost more time at East 34th Street. By North Williamsburg its average delay was back within five minutes. These selected outcomes leave out many trips, including those that stayed within tolerance at both ends.
+
+What happens when we include **all 15,840 complete departure paths** on this itinerary? For each trip we add up increases in delay and separately sum the minutes regained. Both totals start at zero. Current delay equals the initial delay plus time added minus time recovered.
+
+```{python}
+# src/focused.py accumulates positive and negative changes within each trip before averaging.
+check = read("path_checks").iloc[0]
+assert check.failed == check.bad_origins == 0
+assert (progress.initial+progress.added-progress.recovered-progress.current_min).abs().max()<1e-6
+fig = go.Figure()
+for key,label,color in [("current_min","Current departure delay",INK),
+                        ("added","Cumulative added delay",BRICK),
+                        ("recovered","Cumulative recovery",STEEL)]:
+    path_line(fig,progress[key],label,color)
+fig.update_yaxes(title="Mean minutes",rangemode="tozero")
+fig.update_xaxes(showgrid=False,tickangle=-32,tickfont_size=11)
+draw(fig,"Cumulative Delay and Recovery Profile",
+     "Recovery is shown as a positive amount of time regained. Each line averages the same trips at every landing.",405,690)
+```
+
+At Dumbo, the average ferry was 3.65 minutes late, down from 4.22 at the origin. That modest net improvement concealed **2.60 minutes added and 3.17 regained** along the way.
+
+The average hides substantial differences between landings. Three routes illustrate where to investigate first.
+
+## East 34th Street and North Williamsburg
+
+Did the ferry lose time at the landing or on the water? The recorded timetable gives both events the same scheduled minute at every retained intermediate stop.
+
+```{python}
+schedule = read("schedule_dwell")
+overall = schedule[schedule[["route","dir","landing_name","season"]].isna().all(axis=1)].iloc[0]
+assert overall.zero_dwell == overall.n == 472653
+clocks = read("er_clocks").query("upstream != 'Long Island City'").sort_values("landing_name")
+table(pd.DataFrame({"Landing":clocks.landing_name,"Pairs":clocks.n,
+    "Prior departure":clocks.prior_departure.map("{:+.2f}".format),
+    "Arrival":clocks.arrival.map("{:+.2f}".format),
+    "Departure":clocks.departure.map("{:+.2f}".format),
+    "Dwell":clocks.actual_dwell.map("{:.2f}".format)}))
+```
+
+The first three time columns show mean deviations from schedule in minutes. Dwell is elapsed time. On approaches from Hunters Point South, ferries reached East 34th Street 0.58 minutes early on average and departed 5.07 minutes late. At North Williamsburg, departures averaged 3.97 minutes late, an improvement from 5.13 minutes at Greenpoint.
+
+With no independent dwell allowance in these records, we can measure how much departure delay changed. We cannot tell how much of a stop was avoidable, or credit faster sailing for recovering that time.
+
+## Stuyvesant Cove
+
+An extra minute matters more to the late rate when a ferry is already near the five-minute threshold. Does that explain the high initiation rate on the first northbound Soundview leg?
+
+```{python}
+sv = read("sv_summary").iloc[0]
+detail = read("sv_detail")
+bands = detail.query("dimension=='start_band' and eligible>=30").sort_values("category")
+fig = go.Figure(go.Bar(x=["0–2","Over 2–4","Over 4–5"],y=100*bands.initiations/bands.eligible,
+    width=.38,marker_color=RUST,texttemplate="%{y:.1f}%",textposition="outside",
+    customdata=bands[["initiations","eligible","mean_change"]].to_numpy(),
+    hovertemplate="%{customdata[0]:,} of %{customdata[1]:,} pairs<br>Mean change %{customdata[2]:+.2f} min<extra></extra>"))
+fig.update_yaxes(ticksuffix="%",range=[0,86],dtick=20)
+fig.update_xaxes(title="Wall Street departure delay (min)",showgrid=False)
+draw(fig,"New delays at Stuyvesant Cove",
+     "Share delayed at the next departure. Each band includes its upper bound. Nine early departures are omitted from the chart only.",255,490)
+```
+
+Among departures more than four and up to five minutes late at Wall Street, 416 of 583 became delayed at Stuyvesant Cove. Yet **1,305 of the 2,020 new delays** on this link involved increases greater than three minutes. Only 63 involved an increase of a minute or less.
+
+Weekend initiation reached 33.2% versus 22.2% on weekdays and 20.8% on holidays. The rate ranged from 19.8% in the evening to 25.9% from 10 am through 2 pm. The busiest boarding period, 3–6 pm, averaged 65.5 boardings per at-risk pair and had a similar 25.2% initiation rate.
+
+## Passenger load and delay growth
+
+Across the network, do higher estimated loads coincide with more new delays, or are busy ferries already late?
+
+```{python}
+bands = read("load_pairs").set_index("load_band").loc[["0-25","25-50","50-75","75-100","100","above 100"]]
+loads = bands.iloc[:5]
+labels = ["0–<25%","25–<50%","50–<75%","75–<100%","100%"]
+fig = go.Figure()
+for num,den,label,color in [("next_late","n","Next departure late",SAND),
+                            ("initiations","eligible","Delay initiation",RUST)]:
+    fig.add_bar(x=labels,y=100*loads[num]/loads[den],name=label,marker_color=color,
+        customdata=loads[[num,den]].to_numpy(),
+        hovertemplate="%{y:.1f}% · %{customdata[0]:,} / %{customdata[1]:,}<extra>"+label+"</extra>")
+fig.update_layout(bargap=.36,bargroupgap=.13)
+fig.update_yaxes(ticksuffix="%",rangemode="tozero")
+fig.update_xaxes(showgrid=False,tickfont_size=11)
+draw(fig,"Late departures and new delays by previous load",
+     "The first rate uses all valid pairs. The second uses only pairs starting within five minutes. Load estimates above capacity are shown separately below.",310,610)
+table(pd.DataFrame({"Previous load":labels+["Above 100%"],
+    "Pairs":bands["n"].tolist(),
+    "At risk":bands["eligible"].tolist(),
+    "Mean change (min)":bands["mean_change"].map("{:+.2f}".format).tolist()}))
+```
+
+The 75% to under 100% group was late at the next stop 52.3% of the time. Among pairs starting within tolerance, only 13.4% became late. Across all pairs in that group, departure delay actually fell by 0.24 minutes on average. The load estimate comes from recorded passenger flows and operating capacity. Differences in starting delay, route and hour limit any causal interpretation.
+
+On the approach to Stuyvesant Cove, initiation rose from 22.6% below one-quarter occupancy to 30.8% between one-quarter and one-half. Weather and nearby vessel counts also varied with service periods. The hourly traffic index did not show a consistent increase in initiation across its range.
+
+## Rockaway
+
+Rockaway had the highest proportion of departures over ten minutes late. Was the ferry already severely delayed at the origin?
+
+```{python}
+rw = read("rw_severe").sort_values("severe_start",ascending=False)
+assert (rw.initial+rw.added-rw.recovered-rw.last_departure).abs().max()<1e-6
+rows = {"Trips":rw.n.map("{:,}".format)}
+for key,label in [("initial","Origin departure"),("maximum","Peak departure delay"),
+                  ("last_departure","Sunset Park departure"),("added","Time added"),
+                  ("recovered","Time regained"),("terminal_arrival","Terminal arrival")]:
+    rows[label] = rw[key].map("{:.2f}".format)
+table(pd.DataFrame.from_dict({k:list(v) for k,v in rows.items()},orient="index",
+    columns=["Severe at origin","First severe at Sunset Park"]).rename_axis("Measure").reset_index())
+```
+
+Rockaway has two departures per trip. Among 15,808 trips with both departures observed, 1,225 exceeded ten minutes at least once. **987 of those trips, or 80.6%, were already severely delayed at the origin.** The other 238 added an average of 6.28 minutes before leaving Sunset Park. The table reports mean minutes. Terminal arrival averages use the 948 and 233 observed finishes in the two groups.
+
+An initial delay tells us when the problem was visible. It does not establish whether a previous trip caused it. The next question for Rockaway is what happened before departure, while the Soundview results point to the first leg and the East River results call for a clearer timetable breakdown.
+
+# 04 · Understanding delay mechanisms
+
+## How far does the last timestamp get us?
+
+Suppose the next ferry simply keeps its current delay. That rule alone explains **79.4% of the variation** in departure delay at the next stop in the spring holdout. The previous and current delays have a correlation of 0.893 in training. A model that tracks a late ferry well can still miss the moment it loses more time.
+
+```{python}
+fits = read("associations")
+assert fits.test.eq(83338).all()
+fig = go.Figure(go.Bar(y=fits.model,x=fits.r2,orientation="h",width=.42,
+    marker_color=[BLUE,SAND,SAND,SAND,SAND,SAND,BLUE,RUST],
+    text=fits.r2.round(3),textposition="outside",cliponaxis=False,
+    hovertemplate="%{y}<br>R² %{x:.3f}<extra></extra>"))
+fig.update_yaxes(autorange="reversed",showgrid=False)
+fig.update_xaxes(range=[0,1.18],tickvals=[0,.25,.5,.75,1],title="Test R²")
+draw(fig,"Explaining next-stop departure delay",
+    "83,338 adjacent pairs in April–June 2025. The three rows starting with + add variables cumulatively to fixed effects. Both final rows include the previous delay.",345,675)
+```
+
+The historical median measures typical lateness at the same landing, route, direction, hour and day type using training data alone. It earns just 0.016 R². The regression estimates separate effects for each category and stop position. Scheduled sailing time adds little. Adding estimated onboard counts, vessel capacity and passenger flows lifts R² from 0.049 to 0.165. Wind, precipitation and the vessel traffic index together add about 0.001.
+
+**Once the previous departure is known**, fixed effects plus that one observation reach 0.827 R². The full model reaches essentially the same score. Some passenger pressure may already be reflected in the previous delay. These comparisons cannot isolate the effect of adding passengers or changing vessels.
+
+```{python}
+comparison = fits.iloc[[0,-2,-1]][["model","r2","change_r2","mae","rmse"]].round(3)
+comparison.columns = ["Model","Delay R²","Change R²","MAE (min)","RMSE (min)"]
+table(comparison)
+```
+
+By definition, the next delay equals the previous delay plus the change along the leg. Subtract the known previous delay from both prediction and outcome, and the error in minutes stays the same. The variation left to explain shrinks. **Only 15.9% of variation in the change** is explained by the full model. Persistence predicts zero change and scores slightly below the mean-change benchmark. We exclude current dwell, actual sailing time and any sum that reconstructs the target.
+
+# 05 · Predicting delay risk
+
+## What could a planner know two days ahead?
+
+For each trip, the event is **at least one departure more than ten minutes late** before the terminal. This gives a short Rockaway trip the same weight as a longer East River trip, though longer trips have more chances to cross the threshold.
+
+The archive contains schedules attached to operated services. It lacks snapshots of what planners saw 48 hours earlier. This **schedule-conditional backtest** assumes route, direction, stop count and scheduled origin hour were fixed by then. The only other inputs are weekday and month. We withhold actual delays, passenger counts, vessel assignments, traffic and observed weather. The results apply to operated trips with complete departure records. Missing departures and cancellations remain outside the estimate.
+
+```{python}
+def selection(task):
+    return read(task+"_selection").iloc[0]
+
+def comparison_table(task):
+    runs = read(task+"_scores")
+    val = runs[runs.split=="Validation"].set_index("model")
+    test = runs[runs.split=="Test"].set_index("model")
+    scores = test.loc[["Prevalence","Logistic","Boost 7","Boost 15","Boost 31"],
+                      ["auc","ap","brier"]].copy()
+    scores.insert(0,"validation",val.ap)
+    scores.columns = ["Validation AP","Test AUC","Test AP","Test Brier"]
+    scores.index.name="Model"
+    table(scores.round(4).fillna("—").reset_index())
+
+assert selection("severe").winner=="Boost 7"
+comparison_table("severe")
+```
+
+We compared logistic regression and histogram gradient boosting. We trained on 90,061 trips from January 1 through December 29, 2024. We selected the model by average precision (AP) on 19,722 trips from January 1 through March 28, 2025. We leave December 30–31 and March 29–31 unused between periods. The April–June test contains **1,746 severe trips out of 24,669**. A constant training rate sets the baseline. Boost labels give the maximum leaves per tree.
+
+The seven-leaf model won in winter. Its spring **ROC-AUC was 0.749 and AP was 0.156**, compared with baseline AP of 0.071. AP summarizes how well the model finds rare events as the alert list grows. Lower Brier scores indicate smaller probability errors. Winter was harder, with 2.4% severe trips and ROC-AUC of 0.598. Choosing the slightly higher spring AP after seeing the test would overstate the evidence.
+
+At the 11% cutoff that maximized winter F1, a spring review list would include **6,932 trips**. It would catch 1,059 severe trips (60.7% recall), miss 687 and flag 5,873 false alarms (15.3% precision). The remaining 17,050 trips were correctly unflagged. A planner with limited staff could use the ranking to shorten that list.
+
+## Which signals travel across seasons?
+
+```{python}
+def ablation(task):
+    scores = read(task+"_scores").query("split=='Test'").set_index("model")
+    return scores.loc[[selection(task).winner,"Without Service","Without Clock",
+                       "Without Calendar"],"ap"].to_numpy()
+labels=["Full model","No service","No hour","No calendar"]
+fig=go.Figure(go.Bar(x=ablation("severe"),y=labels,orientation="h",width=.38,
+    marker_color=[RUST,BLUE,BLUE,BLUE],text=ablation("severe").round(3),textposition="outside"))
+fig.update_xaxes(range=[0,.23],title="Average precision")
+fig.update_yaxes(autorange="reversed",showgrid=False)
+draw(fig,"What changes when one group is removed?",
+     "Each reduced model was retrained with the same tree settings. Service combines route, direction and stop count. Calendar combines month and weekday.",240,580)
+```
+
+Removing the hour hurts spring ranking most. Removing the calendar actually improves spring AP slightly, despite hurting winter validation. These comparisons measure information shared across inputs. They do not estimate the effect of rescheduling a trip.
+
+```{python}
+cal=read("severe_calibration")
+fig=go.Figure(go.Scatter(x=[0,27],y=[0,27],mode="lines",line=dict(color=SAGE,dash="dot"),
+    showlegend=False,hoverinfo="skip"))
+fig.add_scatter(x=100*cal.forecast,y=100*cal.observed,mode="lines+markers",
+    line_color=BRICK,showlegend=False,customdata=cal.n,
+    hovertemplate="%{x:.1f}% forecast · %{y:.1f}% observed<br>%{customdata:,} trips<extra></extra>")
+fig.update_xaxes(title="Mean forecast",ticksuffix="%")
+fig.update_yaxes(title="Observed",ticksuffix="%")
+draw(fig,"Does the risk score match the event rate?",
+     "Ten groups ordered by predicted risk. Dots below the diagonal indicate overprediction.",300,500)
+```
+
+The highest risk group averaged 24.4% predicted versus 18.5% observed. On East River the model underestimated severe trips (10.1% predicted versus 15.1% observed), while on Soundview it overestimated them (12.3% versus 5.6%). A single network cutoff would have different consequences on each route.
+
+<details>
+<summary>Test results by route and month</summary>
+
+```{python}
+slices=read("severe_slices")
+slices["value"]=slices.value.replace({"4":"April","5":"May","6":"June"})
+table(slices[["value","n","events","prevalence","predicted","auc","ap"]].round(3)
+      .set_axis(["Service","Trips","Severe","Observed","Forecast","AUC","AP"],axis=1))
+```
+
+</details>
+
+# 06 · From prediction to operational decisions
+
+## When would extra seats be useful?
+
+Delay risk alone gives little guidance on whether to assign a 150-seat or 300-seat vessel. For that decision we train a second model with the same advance inputs. Its target is a reconstructed onboard count **above 150 on any leg**. It measures high loads served under existing assignments. Passengers left behind are invisible.
+
+The recorded capacities were 150, 299 and 350. We exclude 124 trips where the passenger estimate exceeded the recorded limit. The remaining test set contains 726 pressure events across 25,174 trips, including trips with incomplete timing. A smaller vessel can hide demand above its limit. The model may learn historical fleet assignments, especially on services where the recorded count never crossed 150.
+
+```{python}
+assert selection("pressure").winner=="Boost 31"
+comparison_table("pressure")
+```
+
+Spring AP reached 0.384 but fell to 0.063 without service information. East River and St. George had zero qualifying test events. The score can prioritize a review of past high-load patterns. It cannot tell us how many passengers would board if the fleet changed.
+
+## Try a different cost assumption
+
+Imagine a choice between a 150-seat assignment and a hypothetical 300-seat upgrade for each trip. Every upgrade costs extra, including false alarms. Each missed pressure event incurs the full assumed loss. A correctly targeted upgrade avoids a fraction of that loss. The simulation assigns **no delay reduction** to extra seats.
+
+```{python}
+from src.scenario import explorer
+policy=read("pressure_policy")
+explorer(policy)
+```
+
+The simulator chooses the cutoff with the highest expected net benefit on winter validation, then applies it to spring. Net units equal losses avoided on correctly flagged trips less the cost of all upgrades, relative to always choosing 150 seats. All amounts and intervention effects are hypothetical. The cutoff grid includes upgrading everyone and upgrading nobody.
+
+At the defaults, the 6% cutoff flags **589 of 726 events** (81.1% recall). Only 19.0% of 3,093 upgrades hit an event. There are 2,504 false alarms, 137 misses and 21,944 correct negatives. That trade yields **13,985 simulated units** because avoiding half of a 100-unit loss outweighs many 5-unit upgrades. Set the avoided share to zero and the best policy makes no upgrades. Exploring settings on these same test outcomes cannot validate a new policy.
+
+# 07 · Key findings & limitations
+
+**Inspect the right part of the trip.** Rockaway warrants a review before departure. On Soundview, investigate the first leg even when the ferry starts comfortably within tolerance. At East 34th Street, an independent dwell allowance would help distinguish timetable design from an operational bottleneck.
+
+**Use advance scores to prioritize review.** The previous departure explains much of the next delay, yet that observation arrives too late for fleet planning. Before acting on advance scores, archive schedules as issued, track denied boardings and test calibration over another year. A feasible allocation also needs vessel rotations, availability and verified charter costs.
+
+**Project credit.** The original four-person University of Pennsylvania practicum assembled operational, passenger and environmental sources and developed the initial delay analysis. Ming Cao independently extended that work here with departure-based reconstruction, paired transitions, case studies, chronological backtests and the interactive allocation scenario.

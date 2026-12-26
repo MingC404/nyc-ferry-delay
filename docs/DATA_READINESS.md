@@ -1,5 +1,9 @@
 # Readiness for delay propagation research
 
+## Portfolio V1 · current extension
+
+See the [derived catalog, modeling decisions and limitations](MODELS.md) and [standalone report](../public/index.html). V1 reuses the panel and summaries, adds F149/F151 reference geography, chronological backtests and a hypothetical capacity simulator. As-issued inputs remain unverified. Earlier phase boundaries below describe the historical workflow.
+
 ## Focused Phase 1 evidence
 
 Completed per-trip departure accumulation, ER timing comparison, Stuyvesant Cove initiation, grouped occupancy and Rockaway severe-trip summaries. The evidence supports signed departure changes, but separating avoidable dwell and sailing losses still needs independent timetable information. See [limitations](PHASE1_NOTES.md). Establish independent as-of-time inputs before any forecast. Future association work may consider fixed effects. The present analysis makes no causal estimates.
@@ -38,3 +42,4 @@ This matrix evaluates existing inputs. **Ready** means the fields exist for desc
 2. Split chronologically before estimating offsets, imputations or pooled traffic profiles. Check vessel-chain overlap and feature timestamps against each forecast origin. Centered historical imputation uses future dates.
 3. Preserve incomplete and cancelled service indicators for audit. A downstream eligibility flag may reveal future failures. Use realized components only for retrospective attribution or once observed.
 4. Record any changes to the legacy target and cohort before comparing against F135. For public release, review aggregation, small cells, operator permissions and free-text exposure separately.
+

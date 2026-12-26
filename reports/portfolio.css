@@ -1,0 +1,8 @@
+#policy {border-block:1px solid var(--line);padding:1.5rem 0;margin:2rem 0}
+#policy .assumptions,#returns {display:grid;grid-template-columns:repeat(3,1fr);gap:1.3rem;font-size:.84rem;color:var(--muted)}
+#policy input {display:block;width:100%;accent-color:var(--accent);margin-top:.5rem}
+#policy output {display:block;font-weight:600;color:var(--ink)}
+#returns {margin:1.6rem 0}
+#returns strong {display:block;font-size:1.7rem;color:var(--accent);font-weight:550;line-height:1.15}
+#policy button {background:white;border:1px solid #ccc;padding:.35rem .7rem;font-size:.8rem;color:var(--ink)}
+@media(max-width:600px){#policy .assumptions {grid-template-columns:1fr} #returns {grid-template-columns:1fr 1fr}}

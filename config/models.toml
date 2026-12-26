@@ -1,0 +1,12 @@
+seed = 42
+train_end = "2024-12-29"
+validation_start = "2025-01-01"
+validation_end = "2025-03-28"
+test_start = "2025-04-01"
+severe_minutes = 10
+pressure_limit = 150
+leaves = [7, 15, 31]
+rounds = 110
+learning_rate = 0.08
+min_leaf = 100
+ridge_alpha = 1.0
